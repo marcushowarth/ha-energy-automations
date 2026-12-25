@@ -1,5 +1,6 @@
 # Generated from a private Home Assistant config by export-public.py; edit there, not here.
-# Personal IDs are replaced with YOUR_* placeholders; Octopus meter IDs with meterserial_* / gasmeterserial_*.
+# Personal IDs are replaced with YOUR_* placeholders; Octopus meter IDs with meterserial_* / gasmeterserial_*;
+# the heat pump ID with heatpumpid and the Octopus account number with youraccount.
 
 set_min_soc_to_10:
   alias: Set Min SoC to 10%
@@ -422,9 +423,10 @@ energy_apply_current_tariff:
   alias: 'Energy: apply tariff for the current time'
   description: 'Sets the utility meter tariff selects (grid consumption + feed in,
     house + workshop, heat pump energy in) to eco/day/peak from the Octopus Flux time
-    helpers. While an armed free electricity slot is running, the workshop grid consumption
-    and heat pump meters are set to ''free'' instead (#801, #1106). Called by ''Energy:
-    Octopus Flux Tariffs'' and the free electricity slot automation.'
+    helpers. While any armed free electricity slot (1, 2 or 3) is running, the workshop
+    grid consumption and heat pump meters are set to ''free'' instead (#801, #1106,
+    #1317). Called by ''Energy: Octopus Flux Tariffs'' and the free electricity slot
+    automations.'
   icon: mdi:cash-clock
   mode: queued
   max: 5
@@ -447,16 +449,26 @@ energy_apply_current_tariff:
         -%}
 
         {{ ''eco'' if in_eco else (''peak'' if in_peak else ''day'') }}'
-      free_now: '{%- set s = state_attr(''input_datetime.free_electricity_start'',
-        ''timestamp'') | float(0) -%}
+      free_now: '{%- set n = now().timestamp() -%}
 
-        {%- set e = state_attr(''input_datetime.free_electricity_end'', ''timestamp'')
-        | float(0) -%}
+        {%- set ns = namespace(free=false) -%}
 
-        {%- set n = now().timestamp() -%}
+        {%- for a, s, e in [(''input_boolean.free_electricity_armed'', ''input_datetime.free_electricity_start'',
+        ''input_datetime.free_electricity_end''), (''input_boolean.free_electricity_2_armed'',
+        ''input_datetime.free_electricity_2_start'', ''input_datetime.free_electricity_2_end''),
+        (''input_boolean.free_electricity_3_armed'', ''input_datetime.free_electricity_3_start'',
+        ''input_datetime.free_electricity_3_end'')] -%}
 
-        {{ is_state(''input_boolean.free_electricity_armed'', ''on'') and s <= n and
-        n < e }}'
+        {%- if is_state(a, ''on'') and (state_attr(s, ''timestamp'') | float(0)) <=
+        n and n < (state_attr(e, ''timestamp'') | float(0)) -%}
+
+        {%- set ns.free = true -%}
+
+        {%- endif -%}
+
+        {%- endfor -%}
+
+        {{ ns.free }}'
   - action: select.select_option
     target:
       entity_id:

@@ -7,7 +7,7 @@
 ![YAML](https://img.shields.io/badge/YAML-CB171E?logo=yaml&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
-The automations and scripts that run a home battery on a time-of-use tariff, taken from a real, daily-running Home Assistant setup. The battery charges cheaply overnight, by an amount set from tomorrow's solar forecast, tops up before the evening peak, sells at the peak when the forecast allows, and takes full advantage of Octopus free electricity sessions.
+The automations and scripts that run a home battery on a time-of-use tariff, taken from a real, daily-running Home Assistant setup. The battery charges cheaply overnight, by an amount set from tomorrow's solar forecast, tops up before the evening peak, sells at the peak when the forecast allows, and takes full advantage of Octopus free electricity sessions. It also boosts a heat pump's hot water when the tank runs low.
 
 `automations.yaml`, `scripts.yaml` and `ENTITIES.md` are **generated** from a private config (see [How this repo is published](#how-this-repo-is-published)), so they are exactly what runs, with personal IDs replaced by placeholders.
 
@@ -19,6 +19,7 @@ The automations and scripts that run a home battery on a time-of-use tariff, tak
 | Inverter control | [foxess_modbus](https://github.com/nathanmarlor/foxess_modbus), local Modbus: work mode, charge periods, min/max SoC, charge current |
 | Tariff | Octopus **Flux**: eco (overnight), day and peak (16:00 to 19:00) rates for import and export |
 | Rates | [Octopus Energy](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) integration, copied into `input_number` helpers daily |
+| Heat pump | Octopus **Cosy 12**, controlled through the Octopus Energy integration |
 | Solar forecast | [Solcast](https://github.com/BJReplay/ha-solcast-solar) |
 | Logging | Google Sheets integration (one row per event), a Google calendar, and email |
 
@@ -56,6 +57,14 @@ These aren't tied to one point in the day; they react whenever their condition i
 
 Two scripts, *Free Electricity Day Tomorrow* and *Free Electricity Day Today*, are the older, manual way to do the same.
 
+### Hot water boost
+
+*Hot water boost on demand* heats the heat pump's tank only when it needs it. It starts a boost (1 hour at most) when the tank is below a trigger temperature, provided it is outside the peak window and the battery is above a floor. Below a minimum temperature it boosts regardless. Once the tank passes the target, it sets the water heater back to `off`.
+
+The thresholds are four `input_number.hot_water_boost_*` helpers; here they are 44 °C (trigger), 50 °C (target), 50% (battery floor) and 35 °C (minimum).
+
+It replaces the scheduled hot water in the Octopus app, which is disabled here. Before doing the same, check that your heat pump's anti-legionella cycle still runs; that has not yet been confirmed on this setup.
+
 ### Other
 
 - *Update Octopus Energy Tariffs with Change Detection* copies the latest rates into helpers, then logs and emails which ones changed.
@@ -65,6 +74,7 @@ Two scripts, *Free Electricity Day Tomorrow* and *Free Electricity Day Today*, a
 
 - **Placeholders:** `YOUR_INVERTER_DEVICE_ID`, `YOUR_GOOGLE_SHEETS_ENTRY_ID` and the `meterserial_*` part of the Octopus sensor names stand in for the real IDs. `notify.email_me` is any notify entity.
 - **Entities:** [ENTITIES.md](ENTITIES.md) lists every helper and sensor referenced. Create the helpers, or rename them to yours.
+- **Heat pump:** replace `heatpumpid` in `water_heater.octopus_energy_heat_pump_heatpumpid` with your own.
 - **Fox ESS naming:** the inverter is named `workshop` in Home Assistant, so its entities are `sensor.workshop_*`, `select.workshop_work_mode` and so on.
 - **Testing:** read an automation before turning it on. They change real inverter settings.
 
@@ -74,8 +84,8 @@ The full config lives in a private repo. Automations and scripts get a `public` 
 
 1. reads which entities carry the label from Home Assistant's entity registry,
 2. pulls those blocks out of `automations.yaml` / `scripts.yaml` without reformatting them,
-3. replaces known personal IDs (inverter, config entries, meter serials, notify targets) with placeholders,
-4. runs a leak check for email addresses, postcodes, street addresses, private IPs, device and config entry IDs, long meter numbers and internal hostnames, and **writes nothing if any match**.
+3. replaces known personal IDs (inverter, config entries, meter serials, heat pump, Octopus account, notify targets) with placeholders,
+4. runs a leak check for email addresses, postcodes, street addresses, private IPs, device and config entry IDs, hardware addresses, Octopus account numbers, long meter numbers and internal hostnames, and **writes nothing if any match**.
 
 So what's public is chosen in the Home Assistant UI with one label, and everything stays editable there.
 

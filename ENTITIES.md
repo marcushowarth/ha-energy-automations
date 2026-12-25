@@ -9,10 +9,16 @@ rename them to match your own setup.
 
 ## input_boolean
 - `input_boolean.battery_full_today`
+- `input_boolean.free_electricity_2_armed`
+- `input_boolean.free_electricity_3_armed`
 - `input_boolean.free_electricity_armed`
 - `input_boolean.peak_tariff_export_enabled`
 
 ## input_datetime
+- `input_datetime.free_electricity_2_end`
+- `input_datetime.free_electricity_2_start`
+- `input_datetime.free_electricity_3_end`
+- `input_datetime.free_electricity_3_start`
 - `input_datetime.free_electricity_end`
 - `input_datetime.free_electricity_start`
 - `input_datetime.off_peak_energy_end`
@@ -30,6 +36,10 @@ rename them to match your own setup.
 - `input_number.free_electricity_pre_soc`
 - `input_number.free_electricity_pre_soc_offset`
 - `input_number.gas_rate`
+- `input_number.hot_water_boost_battery_floor`
+- `input_number.hot_water_boost_minimum_temperature`
+- `input_number.hot_water_boost_target_temperature`
+- `input_number.hot_water_boost_trigger_temperature`
 - `input_number.import_rate_day`
 - `input_number.import_rate_eco`
 - `input_number.import_rate_peak`
@@ -94,3 +104,6 @@ rename them to match your own setup.
 - `sensor.workshop_grid_consumption_energy_today`
 - `sensor.workshop_load_power`
 - `sensor.workshop_max_charge_current`
+
+## water_heater
+- `water_heater.octopus_energy_heat_pump_heatpumpid`

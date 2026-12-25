@@ -1,5 +1,6 @@
 # Generated from a private Home Assistant config by export-public.py; edit there, not here.
-# Personal IDs are replaced with YOUR_* placeholders; Octopus meter IDs with meterserial_* / gasmeterserial_*.
+# Personal IDs are replaced with YOUR_* placeholders; Octopus meter IDs with meterserial_* / gasmeterserial_*;
+# the heat pump ID with heatpumpid and the Octopus account number with youraccount.
 
 - id: '1704106743392'
   alias: 'Energy: Octopus Flux Tariffs'
@@ -1046,3 +1047,53 @@
             }}.'
   mode: queued
   max: 10
+- actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: start
+      sequence:
+      - action: octopus_energy.boost_water_heater
+        data:
+          hours: 1
+          minutes: 0
+          target_temperature: '{{ states(''input_number.hot_water_boost_target_temperature'')
+            | float }}'
+        target:
+          entity_id: water_heater.octopus_energy_heat_pump_heatpumpid
+    - conditions:
+      - condition: trigger
+        id: stop
+      - condition: state
+        entity_id: water_heater.octopus_energy_heat_pump_heatpumpid
+        state: high_demand
+      sequence:
+      - action: water_heater.set_operation_mode
+        data:
+          operation_mode: 'off'
+        target:
+          entity_id: water_heater.octopus_energy_heat_pump_heatpumpid
+  alias: Hot water boost on demand
+  conditions: []
+  description: Boost heat pump hot water when below the trigger helper and either
+    outside the peak window with the workshop battery above the floor, or below the
+    minimum temperature helper. Returns the water heater to off once the target is
+    reached, so the Octopus schedule stays disabled.
+  mode: single
+  triggers:
+  - id: start
+    trigger: template
+    value_template: '{% set wh = ''water_heater.octopus_energy_heat_pump_heatpumpid''
+      %}{% set t = state_attr(wh, ''current_temperature'') | float(none) %}{% set
+      peak = today_at(states(''input_datetime.peak_energy_start'')) <= now() < today_at(states(''input_datetime.peak_energy_end''))
+      %}{% set soc = states(''sensor.workshop_battery_soc'') | float(0) %}{{ t is
+      not none and not is_state(wh, ''high_demand'') and t < states(''input_number.hot_water_boost_trigger_temperature'')
+      | float(0) and (t < states(''input_number.hot_water_boost_minimum_temperature'')
+      | float(0) or (not peak and soc > states(''input_number.hot_water_boost_battery_floor'')
+      | float(100))) }}'
+  - above: input_number.hot_water_boost_target_temperature
+    attribute: current_temperature
+    entity_id: water_heater.octopus_energy_heat_pump_heatpumpid
+    id: stop
+    trigger: numeric_state
+  id: 8ed87b5b-6b3d-4ecf-811e-96eb6b8ecae5
