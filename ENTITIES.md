@@ -33,6 +33,8 @@ rename them to match your own setup.
 - `input_number.feed_in_rate_day`
 - `input_number.feed_in_rate_eco`
 - `input_number.feed_in_rate_peak`
+- `input_number.free_electricity_2_pre_soc`
+- `input_number.free_electricity_3_pre_soc`
 - `input_number.free_electricity_pre_soc`
 - `input_number.free_electricity_pre_soc_offset`
 - `input_number.gas_rate`

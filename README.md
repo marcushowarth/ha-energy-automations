@@ -9,6 +9,8 @@
 
 The automations and scripts that run a home battery on a time-of-use tariff, taken from a real, daily-running Home Assistant setup. The battery charges cheaply overnight, by an amount set from tomorrow's solar forecast, tops up before the evening peak, sells at the peak when the forecast allows, and takes full advantage of Octopus free electricity sessions. It also boosts a heat pump's hot water when the tank runs low.
 
+Two integrations do the work with the hardware and the supplier: [foxess_modbus](https://github.com/nathanmarlor/foxess_modbus) controls the inverter locally over Modbus, and [Octopus Energy](https://github.com/BottlecapDave/HomeAssistant-OctopusEnergy) supplies the tariff rates and controls the heat pump.
+
 `automations.yaml`, `scripts.yaml` and `ENTITIES.md` are **generated** from a private config (see [How this repo is published](#how-this-repo-is-published)), so they are exactly what runs, with personal IDs replaced by placeholders.
 
 ## The setup
@@ -45,6 +47,8 @@ These aren't tied to one point in the day; they react whenever their condition i
 - **Full-battery log:** a row goes into the sheet the first time the battery hits 100% each day.
 
 ### Free electricity sessions
+
+There are three slots, so several sessions can be armed at once, as long as they don't overlap. *Slot 2* and *slot 3* work like the first, except that they don't cap the overnight charge, and their pre-slot target defaults to 100% (no discharge beforehand).
 
 *Energy: Free electricity slot (armed)* is the most involved one. You set a slot's start and end on the dashboard and arm it, then:
 

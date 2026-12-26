@@ -1047,6 +1047,436 @@
             }}.'
   mode: queued
   max: 10
+- alias: 'Energy: Free electricity slot 2 (armed)'
+  description: 'Slot 2 of the armed free electricity slots (#1317). Same as slot 1
+    (#801) except there is no night-before Max SoC ECO cap (slot 1 owns that). Pre-SoC
+    defaults to 100, so no pre-discharge. Slot: grid charge to 100%, workshop grid
+    tariff free. End: restore Self Use / charge period / Max SoC, disarm, re-apply
+    the tariff. Slots must not overlap.'
+  triggers:
+  - trigger: template
+    value_template: '{%- set s = state_attr(''input_datetime.free_electricity_2_start'',
+      ''timestamp'') | float(0) -%}
+
+      {%- set soc = states(''sensor.workshop_battery_soc'') | float(0) -%}
+
+      {%- set target = states(''input_number.free_electricity_2_pre_soc'') | float(0)
+      -%}
+
+      {%- set hours = ([soc - target, 0] | max) / 100 * 13.75 / 3.0 + 0.5 -%}
+
+      {{ s > 0 and now().timestamp() >= s - hours * 3600 and now().timestamp() < s
+      }}'
+    id: pre_discharge
+  - trigger: state
+    entity_id: input_boolean.free_electricity_2_armed
+    to: 'on'
+    id: pre_discharge
+  - trigger: numeric_state
+    entity_id: sensor.workshop_battery_soc
+    below: input_number.free_electricity_2_pre_soc
+    id: target_reached
+  - trigger: time
+    at: input_datetime.free_electricity_2_start
+    id: slot_start
+  - trigger: time
+    at: input_datetime.free_electricity_2_end
+    id: slot_end
+  conditions:
+  - condition: state
+    entity_id: input_boolean.free_electricity_2_armed
+    state: 'on'
+  actions:
+  - variables:
+      s_ts: '{{ state_attr(''input_datetime.free_electricity_2_start'', ''timestamp'')
+        | float(0) }}'
+      start_hms: '{{ as_datetime(states(''input_datetime.free_electricity_2_start'')).strftime(''%H:%M:%S'')
+        }}'
+      end_hms: '{{ as_datetime(states(''input_datetime.free_electricity_2_end'')).strftime(''%H:%M:%S'')
+        }}'
+      slot_text: '{{ as_datetime(states(''input_datetime.free_electricity_2_start'')).strftime(''%a
+        %-d %b %H:%M'') }}-{{ as_datetime(states(''input_datetime.free_electricity_2_end'')).strftime(''%H:%M'')
+        }}'
+      soc: '{{ states(''sensor.workshop_battery_soc'') | float(0) }}'
+      target: '{{ states(''input_number.free_electricity_2_pre_soc'') | float(0) }}'
+      offset: '{{ states(''input_number.free_electricity_pre_soc_offset'') | float(0)
+        }}'
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: pre_discharge
+      - condition: template
+        value_template: '{%- set hours = ([soc - target, 0] | max) / 100 * 13.75 /
+          3.0 + 0.5 -%}
+
+          {{ s_ts > 0 and now().timestamp() >= s_ts - hours * 3600 and now().timestamp()
+          < s_ts }}'
+      - condition: template
+        value_template: '{{ soc > target + offset }}'
+      - condition: template
+        value_template: '{{ states(''select.workshop_work_mode'') != ''Force Discharge''
+          }}'
+      sequence:
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: true
+          enable_charge_from_grid: true
+          start: '{{ start_hms }}'
+          end: '{{ end_hms }}'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Force Discharge
+      - action: notify.send_message
+        target:
+          entity_id: notify.email_me
+        data:
+          title: 'Free Electricity slot 2: discharging before {{ slot_text }}'
+          message: Force Discharge from {{ soc | int }}% down to {{ target | int }}%,
+            then holding in Feed-in First until the slot.
+    - conditions:
+      - condition: trigger
+        id: target_reached
+      - condition: template
+        value_template: '{{ states(''select.workshop_work_mode'') == ''Force Discharge''
+          and s_ts > 0 and now().timestamp() < s_ts }}'
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Feed-in First
+      - action: logbook.log
+        data:
+          name: Free Electricity
+          message: Slot 2 pre-slot target {{ target | int }}% reached, holding in
+            Feed-in First
+    - conditions:
+      - condition: trigger
+        id: slot_start
+      sequence:
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: true
+          enable_charge_from_grid: true
+          start: '{{ start_hms }}'
+          end: '{{ end_hms }}'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - action: number.set_value
+        target:
+          entity_id: number.workshop_max_soc
+        data:
+          value: 100
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Self Use
+      - action: script.energy_apply_current_tariff
+      - action: google_sheets.append_sheet
+        continue_on_error: true
+        data:
+          config_entry: YOUR_GOOGLE_SHEETS_ENTRY_ID
+          data:
+            Log: Free Electricity Log
+            Detail: 'Slot 2 starting with: {{ states(''sensor.workshop_battery_soc'')
+              }}% battery'
+            Detail 2: Grid Consumption so far today = {{ states('sensor.workshop_grid_consumption_energy_today')
+              }} KWh
+      - action: notify.send_message
+        target:
+          entity_id: notify.email_me
+        data:
+          title: Free Electricity slot 2 START
+          message: 'Starting with: {{ states(''sensor.workshop_battery_soc'') }}%
+            battery, Grid Consumption so far today = {{ states(''sensor.workshop_grid_consumption_energy_today'')
+            }} kWh. Workshop grid tariff: {{ states(''select.grid_consumption_workshop'')
+            }}.'
+    - conditions:
+      - condition: trigger
+        id: slot_end
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Self Use
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: true
+          enable_charge_from_grid: true
+          start: '15:00:00'
+          end: '15:55:00'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - delay:
+          seconds: 10
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: false
+          enable_charge_from_grid: true
+          start: '15:00:00'
+          end: '15:55:00'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - action: number.set_value
+        target:
+          entity_id: number.workshop_max_soc
+        data:
+          value: '{%- set t = now().strftime(''%H:%M:%S'') -%}
+
+            {%- set ps = states(''input_datetime.peak_energy_start'') -%}
+
+            {%- set pe = states(''input_datetime.peak_energy_end'') -%}
+
+            {{ states(''input_number.max_soc_peak'') if (ps <= t and t < pe) else
+            states(''input_number.max_soc_day'') }}'
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.free_electricity_2_armed
+      - action: script.energy_apply_current_tariff
+      - action: google_sheets.append_sheet
+        continue_on_error: true
+        data:
+          config_entry: YOUR_GOOGLE_SHEETS_ENTRY_ID
+          data:
+            Log: Free Electricity Log
+            Detail: 'Slot 2 ending with: {{ states(''sensor.workshop_battery_soc'')
+              }}% battery'
+            Detail 2: Grid Consumption now = {{ states('sensor.workshop_grid_consumption_energy_today')
+              }} KWh
+      - action: notify.send_message
+        target:
+          entity_id: notify.email_me
+        data:
+          title: Free Electricity slot 2 END
+          message: 'Ending with: {{ states(''sensor.workshop_battery_soc'') }}% battery,
+            Grid Consumption now = {{ states(''sensor.workshop_grid_consumption_energy_today'')
+            }} KWh. Free kWh (workshop meter): {{ states(''sensor.grid_consumption_workshop_free'')
+            }}. Slot disarmed, tariff back to {{ states(''select.grid_consumption_workshop'')
+            }}.'
+  mode: queued
+  max: 10
+  id: 4b205d9b-0cb3-43a5-a3d8-1ca655b313b8
+- alias: 'Energy: Free electricity slot 3 (armed)'
+  description: 'Slot 3 of the armed free electricity slots (#1317). Same as slot 1
+    (#801) except there is no night-before Max SoC ECO cap (slot 1 owns that). Pre-SoC
+    defaults to 100, so no pre-discharge. Slot: grid charge to 100%, workshop grid
+    tariff free. End: restore Self Use / charge period / Max SoC, disarm, re-apply
+    the tariff. Slots must not overlap.'
+  triggers:
+  - trigger: template
+    value_template: '{%- set s = state_attr(''input_datetime.free_electricity_3_start'',
+      ''timestamp'') | float(0) -%}
+
+      {%- set soc = states(''sensor.workshop_battery_soc'') | float(0) -%}
+
+      {%- set target = states(''input_number.free_electricity_3_pre_soc'') | float(0)
+      -%}
+
+      {%- set hours = ([soc - target, 0] | max) / 100 * 13.75 / 3.0 + 0.5 -%}
+
+      {{ s > 0 and now().timestamp() >= s - hours * 3600 and now().timestamp() < s
+      }}'
+    id: pre_discharge
+  - trigger: state
+    entity_id: input_boolean.free_electricity_3_armed
+    to: 'on'
+    id: pre_discharge
+  - trigger: numeric_state
+    entity_id: sensor.workshop_battery_soc
+    below: input_number.free_electricity_3_pre_soc
+    id: target_reached
+  - trigger: time
+    at: input_datetime.free_electricity_3_start
+    id: slot_start
+  - trigger: time
+    at: input_datetime.free_electricity_3_end
+    id: slot_end
+  conditions:
+  - condition: state
+    entity_id: input_boolean.free_electricity_3_armed
+    state: 'on'
+  actions:
+  - variables:
+      s_ts: '{{ state_attr(''input_datetime.free_electricity_3_start'', ''timestamp'')
+        | float(0) }}'
+      start_hms: '{{ as_datetime(states(''input_datetime.free_electricity_3_start'')).strftime(''%H:%M:%S'')
+        }}'
+      end_hms: '{{ as_datetime(states(''input_datetime.free_electricity_3_end'')).strftime(''%H:%M:%S'')
+        }}'
+      slot_text: '{{ as_datetime(states(''input_datetime.free_electricity_3_start'')).strftime(''%a
+        %-d %b %H:%M'') }}-{{ as_datetime(states(''input_datetime.free_electricity_3_end'')).strftime(''%H:%M'')
+        }}'
+      soc: '{{ states(''sensor.workshop_battery_soc'') | float(0) }}'
+      target: '{{ states(''input_number.free_electricity_3_pre_soc'') | float(0) }}'
+      offset: '{{ states(''input_number.free_electricity_pre_soc_offset'') | float(0)
+        }}'
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: pre_discharge
+      - condition: template
+        value_template: '{%- set hours = ([soc - target, 0] | max) / 100 * 13.75 /
+          3.0 + 0.5 -%}
+
+          {{ s_ts > 0 and now().timestamp() >= s_ts - hours * 3600 and now().timestamp()
+          < s_ts }}'
+      - condition: template
+        value_template: '{{ soc > target + offset }}'
+      - condition: template
+        value_template: '{{ states(''select.workshop_work_mode'') != ''Force Discharge''
+          }}'
+      sequence:
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: true
+          enable_charge_from_grid: true
+          start: '{{ start_hms }}'
+          end: '{{ end_hms }}'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Force Discharge
+      - action: notify.send_message
+        target:
+          entity_id: notify.email_me
+        data:
+          title: 'Free Electricity slot 3: discharging before {{ slot_text }}'
+          message: Force Discharge from {{ soc | int }}% down to {{ target | int }}%,
+            then holding in Feed-in First until the slot.
+    - conditions:
+      - condition: trigger
+        id: target_reached
+      - condition: template
+        value_template: '{{ states(''select.workshop_work_mode'') == ''Force Discharge''
+          and s_ts > 0 and now().timestamp() < s_ts }}'
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Feed-in First
+      - action: logbook.log
+        data:
+          name: Free Electricity
+          message: Slot 3 pre-slot target {{ target | int }}% reached, holding in
+            Feed-in First
+    - conditions:
+      - condition: trigger
+        id: slot_start
+      sequence:
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: true
+          enable_charge_from_grid: true
+          start: '{{ start_hms }}'
+          end: '{{ end_hms }}'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - action: number.set_value
+        target:
+          entity_id: number.workshop_max_soc
+        data:
+          value: 100
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Self Use
+      - action: script.energy_apply_current_tariff
+      - action: google_sheets.append_sheet
+        continue_on_error: true
+        data:
+          config_entry: YOUR_GOOGLE_SHEETS_ENTRY_ID
+          data:
+            Log: Free Electricity Log
+            Detail: 'Slot 3 starting with: {{ states(''sensor.workshop_battery_soc'')
+              }}% battery'
+            Detail 2: Grid Consumption so far today = {{ states('sensor.workshop_grid_consumption_energy_today')
+              }} KWh
+      - action: notify.send_message
+        target:
+          entity_id: notify.email_me
+        data:
+          title: Free Electricity slot 3 START
+          message: 'Starting with: {{ states(''sensor.workshop_battery_soc'') }}%
+            battery, Grid Consumption so far today = {{ states(''sensor.workshop_grid_consumption_energy_today'')
+            }} kWh. Workshop grid tariff: {{ states(''select.grid_consumption_workshop'')
+            }}.'
+    - conditions:
+      - condition: trigger
+        id: slot_end
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.workshop_work_mode
+        data:
+          option: Self Use
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: true
+          enable_charge_from_grid: true
+          start: '15:00:00'
+          end: '15:55:00'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - delay:
+          seconds: 10
+      - action: foxess_modbus.update_charge_period
+        data:
+          enable_force_charge: false
+          enable_charge_from_grid: true
+          start: '15:00:00'
+          end: '15:55:00'
+          inverter: YOUR_INVERTER_DEVICE_ID
+          charge_period: '2'
+      - action: number.set_value
+        target:
+          entity_id: number.workshop_max_soc
+        data:
+          value: '{%- set t = now().strftime(''%H:%M:%S'') -%}
+
+            {%- set ps = states(''input_datetime.peak_energy_start'') -%}
+
+            {%- set pe = states(''input_datetime.peak_energy_end'') -%}
+
+            {{ states(''input_number.max_soc_peak'') if (ps <= t and t < pe) else
+            states(''input_number.max_soc_day'') }}'
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.free_electricity_3_armed
+      - action: script.energy_apply_current_tariff
+      - action: google_sheets.append_sheet
+        continue_on_error: true
+        data:
+          config_entry: YOUR_GOOGLE_SHEETS_ENTRY_ID
+          data:
+            Log: Free Electricity Log
+            Detail: 'Slot 3 ending with: {{ states(''sensor.workshop_battery_soc'')
+              }}% battery'
+            Detail 2: Grid Consumption now = {{ states('sensor.workshop_grid_consumption_energy_today')
+              }} KWh
+      - action: notify.send_message
+        target:
+          entity_id: notify.email_me
+        data:
+          title: Free Electricity slot 3 END
+          message: 'Ending with: {{ states(''sensor.workshop_battery_soc'') }}% battery,
+            Grid Consumption now = {{ states(''sensor.workshop_grid_consumption_energy_today'')
+            }} kWh. Free kWh (workshop meter): {{ states(''sensor.grid_consumption_workshop_free'')
+            }}. Slot disarmed, tariff back to {{ states(''select.grid_consumption_workshop'')
+            }}.'
+  mode: queued
+  max: 10
+  id: fdba29d4-d2ec-49b0-a1f1-728546902f48
 - actions:
   - choose:
     - conditions:
