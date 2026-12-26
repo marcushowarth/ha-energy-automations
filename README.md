@@ -48,8 +48,6 @@ These aren't tied to one point in the day; they react whenever their condition i
 
 ### Free electricity sessions
 
-There are three slots, so several sessions can be armed at once, as long as they don't overlap. *Slot 2* and *slot 3* work like the first, except that they don't cap the overnight charge, and their pre-slot target defaults to 100% (no discharge beforehand).
-
 *Energy: Free electricity slot (armed)* is the most involved one. You set a slot's start and end on the dashboard and arm it, then:
 
 | When | What happens |
@@ -58,6 +56,8 @@ There are three slots, so several sessions can be armed at once, as long as they
 | Before the slot | Force Discharge down to the target. The lead time comes from the current SoC (13.75 kWh, about 3 kW discharge, plus 30 minutes). Then hold in Feed-in First |
 | During the slot | Grid charge to 100%; the workshop and heat pump meters are priced as free |
 | At the end | Restore Self Use, the normal charge period and Max SoC, disarm, re-apply the tariff, and email a start and end summary |
+
+There are three slots, so several sessions can be armed at once, as long as they don't overlap. *Slot 2* and *slot 3* work like the first, except that they don't cap the overnight charge, and their pre-slot target defaults to 100% (no discharge beforehand).
 
 Two scripts, *Free Electricity Day Tomorrow* and *Free Electricity Day Today*, are the older, manual way to do the same.
 
